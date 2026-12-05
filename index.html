@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#020817">
+<title>Merry Christmas · Aurora Tree</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#020817;color:#fff}
+#stage{position:relative;width:100vw;height:100vh;overflow:hidden;background:#020817}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#code{position:absolute;z-index:2;left:2.3%;top:7%;width:20%;height:76%;overflow:hidden;white-space:pre;color:#b8d5e8;opacity:.30;font:clamp(6px,.68vw,10px)/1.58 ui-monospace,monospace;text-shadow:0 0 8px #9ad9ff;mask-image:linear-gradient(transparent,#000 8%,#000 88%,transparent)}
+#message{position:absolute;z-index:3;left:50%;bottom:7.2%;transform:translateX(-50%);white-space:nowrap;font:italic clamp(23px,4.1vw,54px)/1.2 "Brush Script MT","Segoe Script",cursive;letter-spacing:1px;color:#f7f0ff;text-shadow:0 0 5px #fff,0 0 16px #d9eaff,0 0 34px #a4d9ff;opacity:0;transition:opacity 2.5s}
+#start{position:absolute;z-index:5;left:50%;top:50%;transform:translate(-50%,-50%);border:1px solid #c6e6ff99;border-radius:30px;padding:12px 22px;color:#f4f8ff;background:#06182bcc;box-shadow:0 0 28px #9bdfff55;font:14px system-ui;letter-spacing:1px}
+#sound{position:absolute;z-index:6;right:14px;top:13px;border:1px solid #b7d8ff66;border-radius:20px;padding:7px 12px;color:#e8f5ff;background:#06172c99;font:12px system-ui}
+@media(max-width:600px){#code{width:24%;font-size:6px;opacity:.22}#message{bottom:9%}}
+</style>
+</head>
+<body>
+<div id="stage">
+<canvas id="scene"></canvas>
+<div id="code"></div>
+<div id="message">Merry Christmas</div>
+<button id="start">✦ 点击开启圣诞夜 ✦</button>
+<button id="sound">♫ 音乐：关闭</button>
+</div>
+<script>
+(()=>{
+'use strict';
+const canvas=document.getElementById('scene'),ctx=canvas.getContext('2d',{alpha:false});
+const msg=document.getElementById('message'),startBtn=document.getElementById('start'),soundBtn=document.getElementById('sound');
+let W=0,H=0,D=1,begin=0,started=false,audio=null,music=false,loopTimer=null;
+let stars=[],snow=[],dust=[],treePts=[],ornaments=[];
+const TAU=Math.PI*2;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const rand=(a,b)=>a+Math.random()*(b-a);
+function resize(){
+ D=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;
+ canvas.width=Math.round(W*D);canvas.height=Math.round(H*D);ctx.setTransform(D,0,0,D,0,0);
+ stars=Array.from({length:Math.round(W*H/2200)},()=>({x:Math.random()*W,y:Math.random()*H*.72,r:rand(.25,1.25),p:rand(0,TAU),v:rand(.004,.018)}));
+ snow=Array.from({length:Math.min(190,Math.round(W/4))},()=>({x:Math.random()*W,y:Math.random()*H,r:rand(.35,1.8),v:rand(.25,.9),dr:rand(-.25,.25),a:rand(.25,.8)}));
+ dust=Array.from({length:2500},(_,i)=>({u:Math.random(),a:rand(0,TAU),j:rand(-.045,.045),s:rand(.45,1.65),phase:rand(0,TAU),speed:rand(.6,1.8)}));
+ treePts=Array.from({length:5},(_,strand)=>Array.from({length:680},(_,i)=>({u:i/679,phase:strand*.105})));
+ ornaments=Array.from({length:46},(_,i)=>({u:rand(.1,.96),a:rand(0,TAU),r:rand(1,2.5),c:['#f6d88a','#dceeff','#eaa6bd','#9ee6e1'][i%4],p:rand(0,TAU)}));
+}
+addEventListener('resize',resize);resize();
+const codeLines=[
+'// A quiet winter night',
+'const scene = new THREE.Scene();',
+'const tree = new ParticleTree();',
+'',
+'function createSpiral() {',
+'  const geometry = new BufferGeometry();',
+'  geometry.setAttribute("position", points);',
+'  return new Points(geometry, material);',
+'}',
+'',
+'camera.position.set(0, 2, 9);',
+'tree.rotation.y += delta * 0.18;',
+'aurora.material.opacity = 0.8;',
+'snowfall.animate();',
+'star.glow = true;',
+'// let every little light shine',
+'',
+'requestAnimationFrame(render);',
+'',
+'Merry Christmas ✦'
+];
+document.getElementById('code').textContent=Array(7).fill(codeLines.join('\n')).join('\n\n');
+function roundedGlow(x,y,r,color,alpha=1){
+ ctx.save();ctx.globalAlpha=alpha;ctx.shadowColor=color;ctx.shadowBlur=r*3;ctx.fillStyle=color;ctx.beginPath();ctx.arc(x,y,r,0,TAU);ctx.fill();ctx.restore();
+}
+function background(t){
+ const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#020817');g.addColorStop(.48,'#06172a');g.addColorStop(.78,'#0b2034');g.addColorStop(1,'#071a2a');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+ // distant aurora curtains: layered, softly undulating bands
+ ctx.save();ctx.globalCompositeOperation='screen';
+ for(let k=0;k<7;k++){
+  const y=H*(.055+k*.022),phase=k*1.17;
+  ctx.beginPath();
+  for(let x=-20;x<=W+20;x+=5){
+   const xx=x/W;
+   const wave=Math.sin(xx*7.3+t*.19+phase)*.035+Math.sin(xx*15-t*.13+phase*2)*.012+Math.sin(xx*3.1-t*.08)*.018;
+   const yy=y+wave*H;
+   if(x===-20)ctx.moveTo(x,yy);else ctx.lineTo(x,yy);
+  }
+  const hue=[165,178,195,270,292,315,158][k];
+  const grad=ctx.createLinearGradient(0,y-H*.075,0,y+H*.09);
+  grad.addColorStop(0,`hsla(${hue},95%,60%,0)`);
+  grad.addColorStop(.43,`hsla(${hue},95%,65%,.095)`);
+  grad.addColorStop(.58,`hsla(${hue+12},100%,70%,.12)`);
+  grad.addColorStop(1,`hsla(${hue},95%,60%,0)`);
+  ctx.strokeStyle=grad;ctx.lineWidth=H*.065;ctx.lineCap='round';ctx.shadowBlur=34;ctx.shadowColor=`hsla(${hue},100%,65%,.45)`;ctx.stroke();
+ }
+ // subtle aurora wisps
+ for(let i=0;i<3;i++){ctx.beginPath();for(let x=0;x<=W;x+=8){let y=H*(.16+i*.035)+Math.sin(x/W*5+t*.12+i)*H*.025;if(x===0)ctx.moveTo(x,y);else ctx.lineTo(x,y)}ctx.strokeStyle='rgba(110,205,210,.055)';ctx.lineWidth=H*.025;ctx.stroke()}
+ ctx.restore();
+ // star field
+ for(const s of stars){s.p+=s.v;const a=.2+.65*(.5+.5*Math.sin(s.p));ctx.fillStyle=`rgba(218,237,255,${a})`;ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,TAU);ctx.fill()}
+ // distant mountain silhouette
+ ctx.fillStyle='#0b2033';ctx.beginPath();ctx.moveTo(0,H*.69);
+ for(let x=0;x<=W+20;x+=W/18)ctx.lineTo(x,H*(.68+Math.sin(x*.012+1)*.018+Math.sin(x*.027)*.009));
+ ctx.lineTo(W,H);ctx.lineTo(0,H);ctx.fill();
+ ctx.fillStyle='#102a3e';ctx.beginPath();ctx.moveTo(0,H*.75);
+ for(let x=0;x<=W+20;x+=W/14)ctx.lineTo(x,H*(.73+Math.sin(x*.009+2)*.025));
+ ctx.lineTo(W,H);ctx.lineTo(0,H);ctx.fill();
+ const ground=ctx.createRadialGradient(W*.5,H*.84,0,W*.5,H*.84,W*.5);ground.addColorStop(0,'rgba(91,170,203,.19)');ground.addColorStop(1,'rgba(15,55,83,0)');
+ ctx.fillStyle=ground;ctx.fillRect(0,H*.64,W,H*.36);
+}
+function project(u,angle,t,offset=0){
+ // 3D cone point viewed from a gently orbiting camera
+ const top=H*.235,base=H*.79,hh=base-top;
+ const radius=W*.158*(1-u)*(1-.08*(1-u));
+ const a=angle+t*.25;
+ const x3=Math.cos(a)*radius;
+ const z3=Math.sin(a)*radius;
+ const cam=t*.085;
+ const xr=x3*Math.cos(cam)-z3*Math.sin(cam);
+ const zr=x3*Math.sin(cam)+z3*Math.cos(cam);
+ const perspective=1+zr/(W*.95);
+ return {x:W*.5+xr*perspective,y:base-u*hh+offset+zr*.11,z:zr,scale:perspective};
+}
+function ring3D(t,progress){
+ ctx.save();ctx.globalCompositeOperation='screen';
+ // broad, flat luminous orbital rings at the foot of the tree
+ for(let k=0;k<4;k++){
+  const rx=W*(.13+k*.038),ry=H*(.012+k*.004);
+  ctx.beginPath();ctx.ellipse(W*.5,H*.815+k*H*.003,rx,ry,0,0,TAU);
+  ctx.strokeStyle=`rgba(171,224,255,${(.2+.12*Math.sin(t*1.6+k))*progress})`;
+  ctx.lineWidth=1.15;ctx.shadowBlur=17;ctx.shadowColor='#a8e5ff';ctx.stroke();
+ }
+ // rotating elliptical orbit streaks with bright traveling nodes
+ for(let k=0;k<3;k++){
+  const a=t*(.55+k*.12)+k*2.1,rx=W*(.19+k*.035),ry=H*(.019+k*.004);
+  const x=W*.5+Math.cos(a)*rx,y=H*.815+Math.sin(a)*ry;
+  ctx.beginPath();ctx.ellipse(W*.5,H*.815,rx,ry,0,a,a+Math.PI*.72);
+  ctx.strokeStyle=`rgba(201,239,255,${.45*progress})`;ctx.lineWidth=1.3;ctx.shadowBlur=16;ctx.shadowColor='#c9f3ff';ctx.stroke();
+  roundedGlow(x,y,1.5,'#e8faff',progress);
+ }
+ ctx.restore();
+}
+function spiralPath(u,phase,t){
+ // 3D helical strands form a tapered, layered tree
+ const turns=7.4,angle=(1-u)*TAU*turns+phase;
+ const p=project(u,angle,t);
+ return p;
+}
+function drawOpeningStar(t){
+ // The reference opens with a single star bouncing twice on the horizon.
+ // It then sweeps around the base and climbs the forming spiral.
+ let x=W*.5, y=H*.585, alpha=1, rot=0, scaleX=1, scaleY=1;
+ if(t<2.55){
+  const impacts=[.58,1.62];
+  let baseY=H*.585;
+  let bounceY=baseY;
+  for(let k=0;k<2;k++){
+   const a=impacts[k],dur=k===0?1.02:.78;
+   if(t>=a && t<a+dur){
+    const q=(t-a)/dur;
+    const height=H*(k===0?.105:.065);
+    bounceY=baseY-Math.sin(q*Math.PI)*height;
+    const impact=Math.pow(Math.max(0,Math.sin(q*Math.PI)),10);
+    scaleX=1+.22*impact;scaleY=1-.20*impact;
+   }else if(t>=a+dur){bounceY=baseY}
+  }
+  y=bounceY;
+  // Tiny anticipatory lift before the first bounce.
+  if(t<.58)y-=H*.012*Math.sin(clamp(t/.58,0,1)*Math.PI);
+  rot=t*.22;
+ }else if(t<4.25){
+  const q=clamp((t-2.55)/1.7,0,1);
+  const a=-Math.PI*.15+q*TAU*1.05;
+  const rx=W*(.20-.035*q), ry=H*(.028-.008*q);
+  x=W*.5+Math.cos(a)*rx;
+  y=H*.79+Math.sin(a)*ry-H*.018;
+  rot=t*.8;
+ }else{
+  const q=clamp((t-4.25)/4.0,0,1);
+  const u=q;
+  const a=(1-u)*TAU*7.4+t*.25;
+  const pos=project(u,a,t);
+  x=pos.x;y=pos.y;rot=t*.65;
+  alpha=1-q*.12;
+ }
+ const glow=1+.16*Math.sin(t*4.2);
+ ctx.save();ctx.translate(x,y);ctx.rotate(rot);ctx.scale(scaleX*glow,scaleY*glow);
+ ctx.globalAlpha=alpha;ctx.globalCompositeOperation='screen';
+ ctx.shadowBlur=28;ctx.shadowColor='#eaf8ff';ctx.fillStyle='#fff';
+ ctx.beginPath();
+ for(let i=0;i<10;i++){const r=i%2?5.5:15.5,a=-Math.PI/2+i*Math.PI/5;ctx.lineTo(Math.cos(a)*r,Math.sin(a)*r)}
+ ctx.closePath();ctx.fill();ctx.restore();
+ roundedGlow(x,y,2.5,'#fff',alpha);
+}
+function drawTree(t){
+ // The star is the only object at the opening. Particle strands assemble later.
+ if(t>2.45)ring3D(t,clamp((t-2.45)/1.2,0,1));
+ const build=clamp((t-3.65)/4.65,0,1);
+ if(build>0){
+  ctx.save();ctx.globalCompositeOperation='screen';
+  // Several independently shimmering silver strands draw the layered cone.
+  for(let s=0;s<6;s++){
+   const pts=treePts[s%treePts.length],end=Math.max(2,Math.floor(pts.length*build));
+   ctx.beginPath();
+   for(let i=0;i<end;i++){
+    const u=pts[i].u;
+    const p=project(u,(1-u)*TAU*7.4+pts[i].phase+s*.075+t*.10,t);
+    if(i===0)ctx.moveTo(p.x,p.y);else ctx.lineTo(p.x,p.y);
+   }
+   ctx.strokeStyle=`rgba(220,240,255,${.48-s*.045})`;
+   ctx.lineWidth=s===0?1.35:.75;ctx.shadowBlur=12;ctx.shadowColor='#d8f4ff';ctx.stroke();
+  }
+  // Hundreds of individual stars accumulate from the foot toward the tip.
+  const count=Math.floor(dust.length*build);
+  for(let i=0;i<count;i++){
+   const d=dust[i],u=d.u*build;
+   const a=(1-u)*TAU*7.4+d.a+d.j+t*.10;
+   const p=project(u,a,t);
+   const tw=.28+.72*(.5+.5*Math.sin(t*d.speed*2.2+d.phase));
+   ctx.globalAlpha=.24+.72*tw;
+   ctx.fillStyle=i%13===0?'#fff':'#d8edff';
+   ctx.shadowBlur=3+tw*9;ctx.shadowColor='#c7eaff';
+   ctx.beginPath();ctx.arc(p.x,p.y,d.s*(.7+u*.45),0,TAU);ctx.fill();
+  }
+  // Distinct luminous horizontal spiral tiers, matching the reference's stacked rings.
+  for(let j=0;j<12;j++){
+   const reveal=clamp((build*12-j),0,1);
+   if(reveal<=0)continue;
+   const u=j/12;
+   const center=project(u,0,t);
+   const rx=W*.158*(1-u);
+   const ry=H*(.012*(1-u)+.002);
+   ctx.beginPath();
+   ctx.ellipse(W*.5,center.y,rx,ry,0,0,TAU);
+   ctx.strokeStyle=`rgba(220,241,255,${.38*reveal})`;
+   ctx.lineWidth=1.05;ctx.shadowBlur=13;ctx.shadowColor='#d8f3ff';ctx.stroke();
+  }
+  // Tiny colored lights appear only after the silver tree has formed.
+  const deco=clamp((t-8.0)/1.25,0,1);
+  if(deco>0){
+   for(const o of ornaments){
+    const p=project(o.u,(1-o.u)*TAU*7.4+o.a+t*.10,t);
+    const tw=.45+.55*Math.sin(t*2+o.p);
+    ctx.globalAlpha=deco*(.55+.45*tw);ctx.fillStyle=o.c;ctx.shadowColor=o.c;ctx.shadowBlur=10;
+    ctx.beginPath();ctx.arc(p.x,p.y,o.r+1,0,TAU);ctx.fill();
+   }
+  }
+  ctx.restore();
+ }
+ // Keep the moving star visible during the bounce, sweep and climb.
+ if(t<8.35)drawOpeningStar(t);
+ // The final topper glows after the star reaches the tip.
+ const starAlpha=clamp((t-8.05)/.7,0,1);
+ if(starAlpha>0){
+  const sx=W*.5,sy=H*.225;
+  ctx.save();ctx.translate(sx,sy);ctx.rotate(t*.12);
+  ctx.globalAlpha=starAlpha;ctx.shadowBlur=32;ctx.shadowColor='#e8f8ff';ctx.fillStyle='#fff';
+  ctx.beginPath();for(let i=0;i<10;i++){const r=i%2?5.5:15.5,a=-Math.PI/2+i*Math.PI/5;ctx.lineTo(Math.cos(a)*r,Math.sin(a)*r)}ctx.closePath();ctx.fill();
+  ctx.restore();roundedGlow(sx,sy,2.5,'#fff',starAlpha);
+ }
+ if(t>9.8)msg.style.opacity=clamp((t-9.8)/1.5,0,1);
+}
+function snowfall(){for(const f of snow){f.y+=f.v;f.x+=f.dr+Math.sin(f.y*.012)*.18;if(f.y>H+4){f.y=-5;f.x=Math.random()*W}if(f.x<0)f.x=W;if(f.x>W)f.x=0;ctx.fillStyle=`rgba(225,242,255,${f.a})`;ctx.beginPath();ctx.arc(f.x,f.y,f.r,0,TAU);ctx.fill()}}
+function frame(now){
+ if(!started){requestAnimationFrame(frame);return}
+ if(!begin)begin=now;
+ const t=(now-begin)/1000;
+ background(t);drawTree(t);snowfall();
+ requestAnimationFrame(frame);
+}
+// Local original bell-and-pad melody. Browser requires a tap before audio can start.
+function startMusic(){
+ const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
+ if(!audio)audio=new AC();audio.resume();music=true;soundBtn.textContent='♫ 音乐：播放中';
+ if(loopTimer)clearInterval(loopTimer);
+ const melody=[523.25,659.25,783.99,659.25,587.33,698.46,880,698.46,523.25,659.25,783.99,1046.5,987.77,783.99,659.25,587.33];
+ let index=0;
+ function note(freq,when,dur,vol=.08,type='sine'){
+  const o=audio.createOscillator(),g=audio.createGain();o.type=type;o.frequency.setValueAtTime(freq,when);
+  g.gain.setValueAtTime(.0001,when);g.gain.exponentialRampToValueAtTime(vol,when+.035);g.gain.exponentialRampToValueAtTime(.0001,when+dur);
+  o.connect(g);g.connect(audio.destination);o.start(when);o.stop(when+dur+.04);
+ }
+ function phrase(){if(!music)return;const now=audio.currentTime;
+  for(let j=0;j<8;j++){const f=melody[index%melody.length],at=now+j*.34;note(f,at,.72,.065);if(j%2===0)note(f/2,at,1.15,.025);if(j%4===0)note(f*1.5,at+.04,.5,.012)}
+  index+=8;
+ }
+ phrase();loopTimer=setInterval(phrase,2720);
+}
+function stopMusic(){music=false;if(loopTimer)clearInterval(loopTimer);if(audio)audio.suspend();soundBtn.textContent='♫ 音乐：关闭'}
+startBtn.addEventListener('click',()=>{if(!started){started=true;begin=0;startBtn.style.display='none';requestAnimationFrame(frame)}startMusic()});
+soundBtn.addEventListener('click',()=>music?stopMusic():startMusic());
+})();
+</script>
+</body></html>
